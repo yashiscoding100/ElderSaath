@@ -13,7 +13,9 @@ export async function POST(req: Request) {
     }
 
     const body = (await req.json()) as {
+      targetUserId?: string
       elderId?: string
+      userId?: string
       title?: string
       message?: string
       noticeType?: "TEXT" | "VOICE" | "VIDEO"
@@ -25,26 +27,42 @@ export async function POST(req: Request) {
     const noticeType = body.noticeType === "VIDEO" ? "VIDEO" : body.noticeType === "VOICE" ? "VOICE" : "TEXT"
     const mediaUrl = typeof body.mediaUrl === "string" ? body.mediaUrl.trim() : ""
 
-    let targetElderIds: string[] = []
-    if (body.elderId && body.elderId !== "ALL") {
-      const elder = await prisma.user.findFirst({
-        where: { id: body.elderId, role: "ELDER" },
+    const target = body.targetUserId || body.userId || body.elderId || "ALL"
+
+    let targetUserIds: string[] = []
+
+    if (target === "ALL" || target === "ALL_USERS") {
+      const allUsers = await prisma.user.findMany({
+        where: { isBlocked: false },
         select: { id: true }
       })
-      if (!elder) {
-        return NextResponse.json({ message: "Elder account not found" }, { status: 404 })
-      }
-      targetElderIds = [elder.id]
-    } else {
+      targetUserIds = allUsers.map((u) => u.id)
+    } else if (target === "ALL_ELDERS") {
       const allElders = await prisma.user.findMany({
-        where: { role: "ELDER" },
+        where: { role: "ELDER", isBlocked: false },
         select: { id: true }
       })
-      targetElderIds = allElders.map(e => e.id)
+      targetUserIds = allElders.map((e) => e.id)
+    } else if (target === "ALL_CHILDREN" || target === "ALL_FAMILY") {
+      const allChildren = await prisma.user.findMany({
+        where: { role: "CHILD", isBlocked: false },
+        select: { id: true }
+      })
+      targetUserIds = allChildren.map((c) => c.id)
+    } else {
+      // Individual user - can be ANY role (ELDER, CHILD, ADMIN, etc.)
+      const user = await prisma.user.findUnique({
+        where: { id: target },
+        select: { id: true }
+      })
+      if (!user) {
+        return NextResponse.json({ message: "Target user account not found" }, { status: 404 })
+      }
+      targetUserIds = [user.id]
     }
 
-    if (targetElderIds.length === 0) {
-      return NextResponse.json({ message: "No active elder accounts found to receive popup" }, { status: 400 })
+    if (targetUserIds.length === 0) {
+      return NextResponse.json({ message: "No active user accounts found to receive popup" }, { status: 400 })
     }
 
     const pushPayload: Record<string, string> = {
@@ -57,10 +75,11 @@ export async function POST(req: Request) {
       triggerNonce: String(Date.now())
     }
 
-    const pushPromises = targetElderIds.map(elderId =>
-      sendPushNotification(elderId, {
+    const pushPromises = targetUserIds.map((userId) =>
+      sendPushNotification(userId, {
         ...pushPayload,
-        elderId
+        userId,
+        elderId: userId
       })
     )
 
@@ -68,7 +87,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      recipientsCount: targetElderIds.length,
+      recipientsCount: targetUserIds.length,
       noticeType,
       title
     })

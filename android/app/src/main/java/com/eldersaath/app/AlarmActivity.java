@@ -313,6 +313,7 @@ public class AlarmActivity extends Activity {
             String snText = intent.getStringExtra("specialNoticeText");
             if (snText == null || snText.isEmpty()) snText = body;
             final String snMediaUrl = intent.getStringExtra("specialNoticeAudioUrl");
+            final String awarenessMedId = (finalMedicationId != null && !finalMedicationId.trim().isEmpty()) ? finalMedicationId : "awareness_popup";
 
             if ("VIDEO".equalsIgnoreCase(snType)) {
                 layoutNoticeTextBox.setVisibility(View.GONE);
@@ -324,7 +325,7 @@ public class AlarmActivity extends Activity {
                 } else {
                     tvSpecialNoticeVideoCaption.setVisibility(View.GONE);
                 }
-                playSpecialNoticeVideo(finalMedicationId, snMediaUrl, "1", tvSpecialNoticeVideoStatus, pbSpecialNoticeVideo, btnReplaySpecialNoticeVideo, btnPauseSpecialNoticeVideo);
+                playSpecialNoticeVideo(awarenessMedId, snMediaUrl, "1", tvSpecialNoticeVideoStatus, pbSpecialNoticeVideo, btnReplaySpecialNoticeVideo, btnPauseSpecialNoticeVideo);
             } else if ("VOICE".equalsIgnoreCase(snType)) {
                 layoutNoticeTextBox.setVisibility(View.GONE);
                 layoutNoticeVideoBox.setVisibility(View.GONE);
@@ -332,10 +333,10 @@ public class AlarmActivity extends Activity {
                 btnReplaySpecialNotice.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View btnView) {
-                        playSpecialNoticeVoice(finalMedicationId, snMediaUrl, "1", tvSpecialNoticeVoiceStatus);
+                        playSpecialNoticeVoice(awarenessMedId, snMediaUrl, "1", tvSpecialNoticeVoiceStatus);
                     }
                 });
-                playSpecialNoticeVoice(finalMedicationId, snMediaUrl, "1", tvSpecialNoticeVoiceStatus);
+                playSpecialNoticeVoice(awarenessMedId, snMediaUrl, "1", tvSpecialNoticeVoiceStatus);
             } else {
                 layoutNoticeVoiceBox.setVisibility(View.GONE);
                 layoutNoticeVideoBox.setVisibility(View.GONE);

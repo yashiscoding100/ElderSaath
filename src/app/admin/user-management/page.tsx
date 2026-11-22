@@ -5,52 +5,67 @@ export const dynamic = "force-dynamic"
 
 export default async function AdminUserManagementPage() {
   let users: ManagedUserItem[] = []
+  let allUsersForPopup: { id: string; name: string | null; email: string | null; role: string }[] = []
 
   try {
-    const rawUsers = await prisma.user.findMany({
-      where: { role: { not: "ADMIN" } },
-      orderBy: [{ role: "desc" }, { createdAt: "desc" }],
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        isBlocked: true,
-        blockMessage: true,
-        notifyVitals: true,
-        notifySnooze: true,
-        canManageMeds: true,
-        alarmSnoozeText: true,
-        alarmSnoozeDuration: true,
-        autoSnoozeEnabled: true,
-        autoSnoozeAfterSeconds: true,
-        alarmButtonOrder: true,
-        alarmTakeBtnColor: true,
-        alarmSnoozeBtnColor: true,
-        createdAt: true,
-        elderProfile: {
-          select: {
-            stickyAlarmNotification: true
-          }
-        },
-        caregivers: {
-          where: { status: "ACTIVE" },
-          select: {
-            child: {
-              select: { name: true, email: true }
+    const [rawUsers, allDbUsers] = await Promise.all([
+      prisma.user.findMany({
+        where: { role: { not: "ADMIN" } },
+        orderBy: [{ role: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          isBlocked: true,
+          blockMessage: true,
+          notifyVitals: true,
+          notifySnooze: true,
+          canManageMeds: true,
+          alarmSnoozeText: true,
+          alarmSnoozeDuration: true,
+          autoSnoozeEnabled: true,
+          autoSnoozeAfterSeconds: true,
+          alarmButtonOrder: true,
+          alarmTakeBtnColor: true,
+          alarmSnoozeBtnColor: true,
+          createdAt: true,
+          elderProfile: {
+            select: {
+              stickyAlarmNotification: true
             }
-          }
-        },
-        eldersCaredFor: {
-          where: { status: "ACTIVE" },
-          select: {
-            elder: {
-              select: { name: true, email: true }
+          },
+          caregivers: {
+            where: { status: "ACTIVE" },
+            select: {
+              child: {
+                select: { name: true, email: true }
+              }
+            }
+          },
+          eldersCaredFor: {
+            where: { status: "ACTIVE" },
+            select: {
+              elder: {
+                select: { name: true, email: true }
+              }
             }
           }
         }
-      }
-    })
+      }),
+      prisma.user.findMany({
+        where: { isBlocked: false },
+        orderBy: [{ role: "desc" }, { createdAt: "desc" }],
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true
+        }
+      })
+    ])
+
+    allUsersForPopup = allDbUsers
 
     users = rawUsers.map((u) => {
       const linkedNames =
@@ -97,7 +112,7 @@ export default async function AdminUserManagementPage() {
         </p>
       </header>
 
-      <UserManagementClient initialUsers={users} />
+      <UserManagementClient initialUsers={users} allUsersForPopup={allUsersForPopup} />
     </div>
   )
 }

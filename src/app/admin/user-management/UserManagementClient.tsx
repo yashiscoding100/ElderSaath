@@ -1170,7 +1170,14 @@ function ElderSpecialNoticeSection({ elderId, elderName }: { elderId: string; el
   )
 }
 
-function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
+export interface PopupBroadcasterUser {
+  id: string
+  name: string | null
+  email: string | null
+  role: string
+}
+
+function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUser[] }) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [targetId, setTargetId] = useState<string>("ALL")
   const [noticeType, setNoticeType] = useState<"TEXT" | "VOICE" | "VIDEO">("VIDEO")
@@ -1181,6 +1188,10 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
   const [sending, setSending] = useState(false)
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const elders = useMemo(() => allUsers.filter((u) => u.role === "ELDER"), [allUsers])
+  const children = useMemo(() => allUsers.filter((u) => u.role === "CHILD"), [allUsers])
+  const others = useMemo(() => allUsers.filter((u) => u.role !== "ELDER" && u.role !== "CHILD"), [allUsers])
 
   const PRESETS = [
     {
@@ -1272,6 +1283,7 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          targetUserId: targetId,
           elderId: targetId,
           title,
           message,
@@ -1283,7 +1295,7 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
       if (!res.ok) throw new Error(data.message || "Failed to dispatch popup")
       setBanner({
         type: "success",
-        text: `🚀 Success! Fullscreen popup dispatched to ${data.recipientsCount ?? 1} elder phone(s) immediately over the lock screen!`
+        text: `🚀 Success! Fullscreen popup dispatched to ${data.recipientsCount ?? 1} user phone(s) immediately over the lock screen!`
       })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to dispatch popup"
@@ -1307,7 +1319,7 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
             </div>
             <h3 className="text-lg font-black text-white">General Awareness Screen & Video Popup</h3>
             <p className="text-xs text-violet-200">
-              Wakes up the elder&apos;s phone screen immediately over the lock screen (just like an alarm popup) to display text, voice, or video awareness notices.
+              Wakes up user phone screens immediately over the lock screen (just like an alarm popup) to display text, voice, or video awareness notices.
             </p>
           </div>
         </div>
@@ -1333,12 +1345,41 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
                   onChange={(e) => setTargetId(e.target.value)}
                   className="w-full p-2.5 bg-slate-800/80 border border-violet-500/40 rounded-xl text-xs font-bold text-white outline-none focus:ring-2 focus:ring-violet-400"
                 >
-                  <option value="ALL">🌐 All Elder Accounts ({elders.length} devices)</option>
-                  {elders.map((el) => (
-                    <option key={el.id} value={el.id}>
-                      👤 {el.name || el.email || "Elder"} ({el.id.slice(0, 8)}...)
-                    </option>
-                  ))}
+                  <optgroup label="Broadcast to All / Groups">
+                    <option value="ALL">🌐 All User Accounts ({allUsers.length} devices)</option>
+                    <option value="ALL_ELDERS">🧓 All Elder Accounts ({elders.length} devices)</option>
+                    <option value="ALL_CHILDREN">👨‍👩‍👧 All Child & Caregiver Accounts ({children.length} devices)</option>
+                  </optgroup>
+
+                  {elders.length > 0 && (
+                    <optgroup label={`Elder Accounts (${elders.length})`}>
+                      {elders.map((el) => (
+                        <option key={el.id} value={el.id}>
+                          🧓 {el.name || el.email || "Elder"} ({el.id.slice(0, 8)}...)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+
+                  {children.length > 0 && (
+                    <optgroup label={`Child & Caregiver Accounts (${children.length})`}>
+                      {children.map((ch) => (
+                        <option key={ch.id} value={ch.id}>
+                          👨‍👩‍👧 {ch.name || ch.email || "Child/Caregiver"} ({ch.id.slice(0, 8)}...)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+
+                  {others.length > 0 && (
+                    <optgroup label={`Other Accounts (${others.length})`}>
+                      {others.map((ot) => (
+                        <option key={ot.id} value={ot.id}>
+                          👤 {ot.name || ot.email || ot.role} [{ot.role}] ({ot.id.slice(0, 8)}...)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 
@@ -1535,7 +1576,13 @@ function AwarenessPopupBroadcaster({ elders }: { elders: ManagedUserItem[] }) {
   )
 }
 
-export function UserManagementClient({ initialUsers }: { initialUsers: ManagedUserItem[] }) {
+export function UserManagementClient({
+  initialUsers,
+  allUsersForPopup
+}: {
+  initialUsers: ManagedUserItem[]
+  allUsersForPopup?: PopupBroadcasterUser[]
+}) {
   const [users, setUsers] = useState<ManagedUserItem[]>(initialUsers)
   const [search, setSearch] = useState("")
   const [roleFilter, setRoleFilter] = useState<"ALL" | "ELDER" | "CHILD">("ALL")
@@ -1567,6 +1614,16 @@ export function UserManagementClient({ initialUsers }: { initialUsers: ManagedUs
     setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
   }
 
+  const broadcastTargetUsers = useMemo(() => {
+    if (allUsersForPopup && allUsersForPopup.length > 0) return allUsersForPopup
+    return users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role
+    }))
+  }, [allUsersForPopup, users])
+
   return (
     <div className="space-y-6">
       {/* Quick Summary Cards */}
@@ -1590,7 +1647,7 @@ export function UserManagementClient({ initialUsers }: { initialUsers: ManagedUs
       </div>
 
       {/* Awareness Screen & Video Popup Tool */}
-      <AwarenessPopupBroadcaster elders={users.filter((u) => u.role === "ELDER")} />
+      <AwarenessPopupBroadcaster allUsers={broadcastTargetUsers} />
 
       {/* Filter & Search Toolbar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
