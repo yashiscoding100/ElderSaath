@@ -165,6 +165,16 @@ public class LocalAlarmReceiver extends BroadcastReceiver {
         alarmIntent.putExtra("triggerNonce", System.currentTimeMillis());
         alarmIntent.putExtra("stickyNotification", true);
 
+        boolean isAwareness = intent.getBooleanExtra("isAwarenessNotice", false) ||
+                              "AWARENESS_NOTICE".equalsIgnoreCase(type) ||
+                              "POPUP_NOTICE".equalsIgnoreCase(type);
+        if (isAwareness) {
+            alarmIntent.putExtra("isAwarenessNotice", true);
+            alarmIntent.putExtra("specialNoticeType", intent.getStringExtra("specialNoticeType"));
+            alarmIntent.putExtra("specialNoticeText", intent.getStringExtra("specialNoticeText"));
+            alarmIntent.putExtra("specialNoticeAudioUrl", intent.getStringExtra("specialNoticeAudioUrl"));
+        }
+
         // 6. Notification Channel: SILENT sound on channel so AlarmActivity MediaPlayer is the SINGLE voice!
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         String channelId = "eldersaath_fullscreen_alarms_v2";

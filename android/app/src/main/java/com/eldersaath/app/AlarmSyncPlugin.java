@@ -456,4 +456,32 @@ public class AlarmSyncPlugin extends Plugin {
             call.reject("Failed to get health widget data: " + e.getMessage());
         }
     }
+
+    @PluginMethod
+    public void showAwarenessPopup(PluginCall call) {
+        try {
+            String title = call.getString("title", "Health & Wellness Awareness");
+            String message = call.getString("message", "");
+            String noticeType = call.getString("noticeType", "TEXT");
+            String mediaUrl = call.getString("mediaUrl", "");
+
+            Intent intent = new Intent(getContext(), AlarmActivity.class);
+            intent.putExtra("isAwarenessNotice", true);
+            intent.putExtra("type", "POPUP_NOTICE");
+            intent.putExtra("label", title);
+            intent.putExtra("body", message);
+            intent.putExtra("specialNoticeType", noticeType);
+            intent.putExtra("specialNoticeText", message);
+            intent.putExtra("specialNoticeAudioUrl", mediaUrl);
+            intent.putExtra("triggerNonce", System.currentTimeMillis());
+            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            getContext().startActivity(intent);
+
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to show awareness popup: " + e.getMessage());
+        }
+    }
 }

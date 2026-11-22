@@ -18,7 +18,10 @@ import {
   Upload,
   Send,
   Loader2,
-  Sparkles
+  Sparkles,
+  Clock,
+  Smartphone,
+  Zap
 } from "lucide-react"
 
 const DEFAULT_TAKE_BTN_COLOR = "#10B981"
@@ -1184,6 +1187,8 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
   const [title, setTitle] = useState("💧 Daily Hydration & Health Reminder")
   const [message, setMessage] = useState("Please drink a fresh glass of water now to stay healthy and hydrated.")
   const [mediaUrl, setMediaUrl] = useState("")
+  const [triggerTiming, setTriggerTiming] = useState<"IMMEDIATE" | "SCHEDULED_TIME" | "NEXT_OPEN">("IMMEDIATE")
+  const [scheduledTime, setScheduledTime] = useState<string>("09:00")
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null)
@@ -1276,6 +1281,10 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
       setBanner({ type: "error", text: "Please provide a title and message." })
       return
     }
+    if (triggerTiming === "SCHEDULED_TIME" && !scheduledTime) {
+      setBanner({ type: "error", text: "Please specify a time of day for the scheduled popup." })
+      return
+    }
     setSending(true)
     setBanner(null)
     try {
@@ -1288,14 +1297,22 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
           title,
           message,
           noticeType,
-          mediaUrl
+          mediaUrl,
+          triggerTiming,
+          scheduledTime: triggerTiming === "SCHEDULED_TIME" ? scheduledTime : undefined
         })
       })
       const data = (await res.json()) as { recipientsCount?: number; message?: string }
       if (!res.ok) throw new Error(data.message || "Failed to dispatch popup")
+      const successText =
+        triggerTiming === "SCHEDULED_TIME"
+          ? `⏰ Success! Fullscreen awareness popup scheduled for ${scheduledTime} on ${data.recipientsCount ?? 1} user phone(s)!`
+          : triggerTiming === "NEXT_OPEN"
+          ? `📱 Success! Awareness popup armed to display the next time ${data.recipientsCount ?? 1} user(s) open their phone/app!`
+          : `🚀 Success! Fullscreen popup dispatched to ${data.recipientsCount ?? 1} user phone(s) immediately over the lock screen!`
       setBanner({
         type: "success",
-        text: `🚀 Success! Fullscreen popup dispatched to ${data.recipientsCount ?? 1} user phone(s) immediately over the lock screen!`
+        text: successText
       })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to dispatch popup"
@@ -1381,6 +1398,109 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
                     </optgroup>
                   )}
                 </select>
+              </div>
+
+              {/* Trigger Schedule / Timing Control */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-violet-200">
+                  When Should This Be Shown?
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTriggerTiming("IMMEDIATE")}
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition text-center cursor-pointer ${
+                      triggerTiming === "IMMEDIATE"
+                        ? "bg-violet-600 text-white border-violet-400 shadow-md ring-2 ring-violet-400/50"
+                        : "bg-slate-800/60 text-slate-300 border-violet-700/50 hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Right Now</span>
+                    </div>
+                    <span className="text-[10px] text-violet-200 font-normal">Immediate screen wakeup</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTriggerTiming("SCHEDULED_TIME")}
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition text-center cursor-pointer ${
+                      triggerTiming === "SCHEDULED_TIME"
+                        ? "bg-violet-600 text-white border-violet-400 shadow-md ring-2 ring-violet-400/50"
+                        : "bg-slate-800/60 text-slate-300 border-violet-700/50 hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-sky-300" />
+                      <span>Time in Day</span>
+                    </div>
+                    <span className="text-[10px] text-violet-200 font-normal">At scheduled clock time</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTriggerTiming("NEXT_OPEN")}
+                    className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition text-center cursor-pointer ${
+                      triggerTiming === "NEXT_OPEN"
+                        ? "bg-violet-600 text-white border-violet-400 shadow-md ring-2 ring-violet-400/50"
+                        : "bg-slate-800/60 text-slate-300 border-violet-700/50 hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Next Phone Open</span>
+                    </div>
+                    <span className="text-[10px] text-violet-200 font-normal">When user unlocks/opens</span>
+                  </button>
+                </div>
+
+                {triggerTiming === "SCHEDULED_TIME" && (
+                  <div className="p-3 bg-slate-800/80 rounded-xl border border-violet-500/40 space-y-2 mt-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-violet-200 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-sky-300" />
+                        <span>Set Popup Trigger Time</span>
+                      </label>
+                      <div className="flex items-center gap-1">
+                        {[
+                          { label: "Morning 9 AM", time: "09:00" },
+                          { label: "Afternoon 2 PM", time: "14:00" },
+                          { label: "Evening 8 PM", time: "20:00" }
+                        ].map((p) => (
+                          <button
+                            key={p.time}
+                            type="button"
+                            onClick={() => setScheduledTime(p.time)}
+                            className="px-2 py-0.5 rounded-md bg-violet-800/70 hover:bg-violet-700 text-[10px] font-bold text-violet-200 border border-violet-500/40 transition"
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="time"
+                        value={scheduledTime}
+                        onChange={(e) => setScheduledTime(e.target.value)}
+                        className="px-3 py-2 bg-slate-900 border border-violet-500/50 rounded-xl text-sm font-bold text-white outline-none focus:ring-2 focus:ring-violet-400"
+                      />
+                      <span className="text-xs text-violet-300">
+                        Will ring and wake up the screen at <strong className="text-white">{scheduledTime}</strong> daily / next occurrence.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {triggerTiming === "NEXT_OPEN" && (
+                  <div className="p-3 bg-emerald-950/50 border border-emerald-500/40 rounded-xl text-xs text-emerald-200 flex items-center gap-2 mt-2">
+                    <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>
+                      This popup will automatically show on the phone screen as soon as the elder or user unlocks or opens their phone/app next time.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1566,8 +1686,24 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
               onClick={handleDispatchPopup}
               className="px-6 py-3 rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-600 hover:from-violet-600 hover:to-fuchsia-700 text-white font-black text-sm shadow-lg shadow-fuchsia-600/30 transition disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
-              {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              <span>{sending ? "Waking Phone Screens..." : "🚀 POPUP ON PHONE SCREEN NOW"}</span>
+              {sending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : triggerTiming === "SCHEDULED_TIME" ? (
+                <Clock className="w-4 h-4" />
+              ) : triggerTiming === "NEXT_OPEN" ? (
+                <Smartphone className="w-4 h-4" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              <span>
+                {sending
+                  ? "Processing..."
+                  : triggerTiming === "SCHEDULED_TIME"
+                  ? `⏰ SCHEDULE POPUP FOR ${scheduledTime || "SPECIFIC TIME"}`
+                  : triggerTiming === "NEXT_OPEN"
+                  ? "📱 POPUP ON NEXT PHONE OPEN"
+                  : "🚀 POPUP ON PHONE SCREEN NOW"}
+              </span>
             </button>
           </div>
         </div>

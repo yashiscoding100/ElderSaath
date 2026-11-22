@@ -34,6 +34,7 @@ public class AlarmScheduler {
     public static final String DEFAULT_TAKE_BTN_COLOR = "#10B981";
     public static final String DEFAULT_SNOOZE_BTN_COLOR = "#334155";
     private static final String KEY_ACTIVE_SNOOZED_IDS = "active_snoozed_med_ids";
+    public static final String KEY_SCHEDULED_AWARENESS = "scheduled_awareness_notice";
     private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     public static int getSnoozeRequestCode(String id) {
@@ -441,6 +442,72 @@ public class AlarmScheduler {
         if (saved != null && !saved.trim().isEmpty()) {
             Log.i(TAG, "Restoring alarms from offline storage...");
             saveAndSchedule(context, saved);
+        }
+
+        String scheduledAwareness = prefs.getString(KEY_SCHEDULED_AWARENESS, null);
+        if (scheduledAwareness != null && !scheduledAwareness.trim().isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(scheduledAwareness);
+                scheduleAwarenessNotice(context, obj.optString("title"), obj.optString("message"),
+                                       obj.optString("noticeType"), obj.optString("mediaUrl"), obj.optString("time"));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public static void scheduleAwarenessNotice(Context context, String title, String message,
+                                              String noticeType, String mediaUrl, String timeStr) {
+        if (context == null || timeStr == null || timeStr.trim().isEmpty()) return;
+        try {
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+
+            long triggerMs = calculateNextTriggerTime(timeStr.trim(), "daily");
+            if (triggerMs <= 0) return;
+
+            Intent intent = new Intent(context, LocalAlarmReceiver.class);
+            intent.setAction("com.eldersaath.app.ACTION_LOCAL_ALARM");
+            intent.putExtra("isAwarenessNotice", true);
+            intent.putExtra("type", "AWARENESS_NOTICE");
+            intent.putExtra("name", title != null && !title.isEmpty() ? title : "Health & Wellness Awareness");
+            intent.putExtra("label", title != null && !title.isEmpty() ? title : "Health & Wellness Awareness");
+            intent.putExtra("body", message != null ? message : "");
+            intent.putExtra("specialNoticeType", noticeType != null ? noticeType : "TEXT");
+            intent.putExtra("specialNoticeText", message != null ? message : "");
+            intent.putExtra("specialNoticeAudioUrl", mediaUrl != null ? mediaUrl : "");
+            intent.putExtra("time", timeStr.trim());
+            intent.putExtra("frequency", "daily");
+            intent.putExtra("triggerNonce", System.currentTimeMillis());
+
+            int requestCode = 99999;
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+
+            PendingIntent pi = PendingIntent.getBroadcast(context, requestCode, intent, flags);
+
+            Intent showIntent = new Intent(context, AlarmActivity.class);
+            showIntent.putExtra("isAwarenessNotice", true);
+            showIntent.putExtra("label", title);
+            showIntent.putExtra("body", message);
+            showIntent.putExtra("specialNoticeType", noticeType);
+            showIntent.putExtra("specialNoticeText", message);
+            showIntent.putExtra("specialNoticeAudioUrl", mediaUrl);
+            PendingIntent showPi = PendingIntent.getActivity(context, requestCode, showIntent, flags);
+
+            AlarmManager.AlarmClockInfo clockInfo = new AlarmManager.AlarmClockInfo(triggerMs, showPi);
+            am.setAlarmClock(clockInfo, pi);
+
+            JSONObject awareObj = new JSONObject();
+            awareObj.put("title", title);
+            awareObj.put("message", message);
+            awareObj.put("noticeType", noticeType);
+            awareObj.put("mediaUrl", mediaUrl);
+            awareObj.put("time", timeStr.trim());
+            SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putString(KEY_SCHEDULED_AWARENESS, awareObj.toString()).apply();
+
+            Log.i(TAG, "Scheduled exact awareness alarm at " + timeStr + " (triggerMs=" + triggerMs + ")");
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to schedule awareness notice", e);
         }
     }
 

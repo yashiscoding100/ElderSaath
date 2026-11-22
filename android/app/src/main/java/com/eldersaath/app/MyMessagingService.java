@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat;
 
 import com.google.firebase.messaging.RemoteMessage;
 import com.capacitorjs.plugins.pushnotifications.MessagingService;
+import org.json.JSONObject;
 
 public class MyMessagingService extends MessagingService {
 
@@ -42,6 +43,35 @@ public class MyMessagingService extends MessagingService {
 
             String mediaUrl = remoteMessage.getData().get("mediaUrl");
             String elderId = remoteMessage.getData().get("elderId");
+            String triggerMode = remoteMessage.getData().get("triggerMode");
+            if (triggerMode == null || triggerMode.trim().isEmpty()) {
+                triggerMode = remoteMessage.getData().get("triggerTiming");
+            }
+            String scheduledTime = remoteMessage.getData().get("scheduledTime");
+
+            // 0A. If scheduled for a specific time of day: schedule exact alarm on hardware AlarmManager
+            if ("SCHEDULED_TIME".equalsIgnoreCase(triggerMode) && scheduledTime != null && !scheduledTime.trim().isEmpty()) {
+                Log.i("ALARM_DEBUG", "FCM POPUP_NOTICE received with triggerMode=SCHEDULED_TIME at " + scheduledTime + " - scheduling offline exact alarm");
+                AlarmScheduler.scheduleAwarenessNotice(this, title, message, noticeType, mediaUrl, scheduledTime);
+                return;
+            }
+
+            // 0B. If scheduled for the next time the elder/user opens their phone or app
+            if ("NEXT_OPEN".equalsIgnoreCase(triggerMode)) {
+                Log.i("ALARM_DEBUG", "FCM POPUP_NOTICE received with triggerMode=NEXT_OPEN - saving for next app resume");
+                try {
+                    SharedPreferences prefs = getSharedPreferences("ElderSaathAlarms", Context.MODE_PRIVATE);
+                    JSONObject nextObj = new JSONObject();
+                    nextObj.put("title", title);
+                    nextObj.put("message", message);
+                    nextObj.put("noticeType", noticeType);
+                    nextObj.put("mediaUrl", mediaUrl);
+                    prefs.edit().putString("pending_next_open_awareness_notice", nextObj.toString()).apply();
+                } catch (Exception e) {
+                    Log.w("ALARM_DEBUG", "Error caching next-open awareness notice", e);
+                }
+                return;
+            }
 
             try {
                 // 1. FORCE THE CPU AND SCREEN AWAKE

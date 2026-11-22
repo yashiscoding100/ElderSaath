@@ -86,6 +86,12 @@ interface AlarmSyncPluginNative {
     alarmTakeBtnColor: string
     alarmSnoozeBtnColor: string
   }) => Promise<void>
+  showAwarenessPopup?: (arg: {
+    title?: string
+    message?: string
+    noticeType?: string
+    mediaUrl?: string
+  }) => Promise<{ success: boolean }>
 }
 
 type ElderWindow = Window & {
@@ -101,13 +107,46 @@ export function MedicationAlarmSync() {
   const userName = session?.user?.name
 
   const fetchAndSync = useCallback(async () => {
-    if (!userId || userRole !== "ELDER") return
+    if (!userId) return
     if (isSyncing.current) return
     isSyncing.current = true
 
     try {
       const capacitor = (window as ElderWindow).Capacitor
       const AlarmSyncPlugin = capacitor?.Plugins?.AlarmSyncPlugin
+
+      // Check Active Awareness Popup for any user (Next-Open trigger or Scheduled Time)
+      try {
+        const checkBust = Date.now()
+        const awareRes = await fetch(`/api/awareness-popup/active?_t=${checkBust}`, { cache: "no-store" }).catch(() => null)
+        if (awareRes && awareRes.ok) {
+          const awareData = await awareRes.json()
+          if (awareData?.active && awareData?.notice) {
+            const notice = awareData.notice
+            if (notice.triggerMode === "NEXT_OPEN") {
+              const seenKey = `seen_awareness_next_open_${notice.id}_${notice.updatedAt || ""}`
+              if (localStorage.getItem(seenKey) !== "true") {
+                localStorage.setItem(seenKey, "true")
+                if (AlarmSyncPlugin && typeof AlarmSyncPlugin.showAwarenessPopup === "function") {
+                  await AlarmSyncPlugin.showAwarenessPopup({
+                    title: notice.title,
+                    message: notice.message,
+                    noticeType: notice.noticeType,
+                    mediaUrl: notice.mediaUrl
+                  })
+                }
+              }
+            }
+          }
+        }
+      } catch (awareErr) {
+        console.warn("[MedicationAlarmSync] Awareness popup sync error:", awareErr)
+      }
+
+      // Elder-specific alarm scheduling & synchronization
+      if (userRole !== "ELDER") {
+        return
+      }
 
       // 0. Flush any pending special-notice shown counts recorded offline BEFORE pulling meds
       if (AlarmSyncPlugin && typeof AlarmSyncPlugin.getPendingSpecialNoticeSync === "function") {
@@ -360,7 +399,7 @@ export function MedicationAlarmSync() {
   }, [userId, userRole, userName])
 
   useEffect(() => {
-    if (!userId || userRole !== "ELDER") return
+    if (!userId) return
 
     // Expose global helper for instant re-sync
     ;(window as ElderWindow).__syncElderAlarms = fetchAndSync
