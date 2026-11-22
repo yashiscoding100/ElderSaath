@@ -211,17 +211,14 @@ export function SpecialNoticeEditor({
       const safeMime = normalizeAudioMime(mimeType, filename)
       const safeName = filename || "voice-notice.wav"
       const arrayBuf = rawBytes.buffer.slice(rawBytes.byteOffset, rawBytes.byteOffset + rawBytes.byteLength) as ArrayBuffer
-      const dataUrl = await blobToDataUrl(new Blob([arrayBuf], { type: safeMime }))
+
+      const formData = new FormData()
+      formData.append("file", new Blob([arrayBuf], { type: safeMime }), safeName)
 
       const res = await fetch("/api/medications/notice-upload", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: safeName,
-          mimeType: safeMime,
-          dataUrl
-        })
+        body: formData
       })
 
       const rawText = await res.text()

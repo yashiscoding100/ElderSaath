@@ -4,7 +4,7 @@ import { put } from "@vercel/blob"
 
 export const dynamic = "force-dynamic"
 
-const MAX_BINARY_BYTES = 12 * 1024 * 1024
+const MAX_BINARY_BYTES = 25 * 1024 * 1024 // 25 MB limit for audio & video notice files
 
 function detectMediaMime(rawMime: string | null | undefined, filename: string): string {
   const lowerMime = (rawMime || "").split(";")[0].trim().toLowerCase()
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
 
       if (file.size > MAX_BINARY_BYTES) {
         return NextResponse.json(
-          { message: "Audio file exceeds 4.5 MB limit. Please upload or record a shorter voice notice." },
+          { message: "Media file exceeds 25 MB limit. Please upload or record a shorter voice or video notice, or paste an external link." },
           { status: 400 }
         )
       }
@@ -104,12 +104,12 @@ export async function POST(req: Request) {
     }
 
     if (buffer.length === 0) {
-      return NextResponse.json({ message: "Uploaded audio file is empty (0 bytes)." }, { status: 400 })
+      return NextResponse.json({ message: "Uploaded media file is empty (0 bytes)." }, { status: 400 })
     }
 
     if (buffer.length > MAX_BINARY_BYTES) {
       return NextResponse.json(
-        { message: "Audio file exceeds 4.5 MB limit. Please upload or record a shorter voice notice." },
+        { message: "Media file exceeds 25 MB limit. Please upload or record a shorter voice or video notice, or paste an external link." },
         { status: 400 }
       )
     }
@@ -135,8 +135,35 @@ export async function POST(req: Request) {
         )
       } catch (blobErr: unknown) {
         const msg = blobErr instanceof Error ? blobErr.message : String(blobErr)
-        console.warn("[notice-upload] Vercel Blob upload failed, falling back to Data URL:", msg)
+        console.warn("[notice-upload] Vercel Blob upload failed, falling back to local/database storage:", msg)
       }
+    }
+
+    // Try storing to local public uploads directory if filesystem is writable
+    try {
+      const fs = await import("fs")
+      const path = await import("path")
+      const uploadsDir = path.join(process.cwd(), "public", "uploads", "notices")
+      await fs.promises.mkdir(uploadsDir, { recursive: true })
+      await fs.promises.writeFile(path.join(uploadsDir, filename), buffer)
+
+      const proto = req.headers.get("x-forwarded-proto") || "http"
+      const host = req.headers.get("x-forwarded-host") || req.headers.get("host")
+      const origin = req.headers.get("origin") || (host ? `${proto}://${host}` : "")
+      const publicPath = `/uploads/notices/${filename}`
+      const fullUrl = origin ? `${origin}${publicPath}` : publicPath
+
+      return NextResponse.json(
+        {
+          url: fullUrl,
+          filename: cleanName,
+          size: buffer.length,
+          storage: "Server Disk Storage"
+        },
+        { status: 200 }
+      )
+    } catch {
+      // Read-only filesystem or serverless execution without write access; fallback to data URL
     }
 
     const base64 = buffer.toString("base64")

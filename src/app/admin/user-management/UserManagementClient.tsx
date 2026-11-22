@@ -927,36 +927,40 @@ function ElderSpecialNoticeSection({ elderId, elderName }: { elderId: string; el
     setBanner(null)
     try {
       const isVideo = file.type.startsWith("video/") || /\.(mp4|webm|mov|3gp)$/i.test(file.name)
-      const reader = new FileReader()
-      reader.onload = async () => {
-        try {
-          const dataUrl = reader.result as string
-          const res = await fetch("/api/medications/notice-upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              filename: file.name,
-              mimeType: file.type || (isVideo ? "video/mp4" : "audio/mpeg"),
-              dataUrl
-            })
-          })
-          const data = (await res.json()) as { url?: string; message?: string }
-          if (!res.ok || !data.url) throw new Error(data.message || "Upload failed")
-          setMediaUrl(data.url)
-          setType(isVideo ? "VIDEO" : "VOICE")
-          setBanner({ type: "success", text: `✓ ${isVideo ? "Video" : "Audio"} uploaded!` })
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Upload failed"
-          setBanner({ type: "error", text: msg })
-        } finally {
-          setUploading(false)
-        }
+      const formData = new FormData()
+      formData.append("file", file)
+
+      const res = await fetch("/api/medications/notice-upload", {
+        method: "POST",
+        body: formData
+      })
+
+      const rawText = await res.text()
+      let data: { url?: string; message?: string } = {}
+      try {
+        data = JSON.parse(rawText) as { url?: string; message?: string }
+      } catch {
+        // Response may be plain text or HTML (e.g. 413 Request Entity Too Large)
       }
-      reader.readAsDataURL(file)
+
+      if (!res.ok || !data.url) {
+        if (res.status === 413 || rawText.toLowerCase().includes("too large") || rawText.toLowerCase().includes("request entity")) {
+          throw new Error("File is too large for upload. Please use a file under 25 MB or paste a direct video/audio link.")
+        }
+        throw new Error(data.message || rawText || `Upload failed with status HTTP ${res.status}`)
+      }
+
+      setMediaUrl(data.url)
+      setType(isVideo ? "VIDEO" : "VOICE")
+      setBanner({ type: "success", text: `✓ ${isVideo ? "Video" : "Audio"} uploaded!` })
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "File read failed"
+      const msg = err instanceof Error ? err.message : "Upload failed"
       setBanner({ type: "error", text: msg })
+    } finally {
       setUploading(false)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ""
+      }
     }
   }
 
@@ -1243,36 +1247,40 @@ function AwarenessPopupBroadcaster({ allUsers }: { allUsers: PopupBroadcasterUse
     setBanner(null)
     try {
       const isVideo = file.type.startsWith("video/") || /\.(mp4|webm|mov|3gp)$/i.test(file.name)
-      const reader = new FileReader()
-      reader.onload = async () => {
-        try {
-          const dataUrl = reader.result as string
-          const res = await fetch("/api/medications/notice-upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              filename: file.name,
-              mimeType: file.type || (isVideo ? "video/mp4" : "audio/mpeg"),
-              dataUrl
-            })
-          })
-          const data = (await res.json()) as { url?: string; message?: string }
-          if (!res.ok || !data.url) throw new Error(data.message || "Upload failed")
-          setMediaUrl(data.url)
-          setNoticeType(isVideo ? "VIDEO" : "VOICE")
-          setBanner({ type: "success", text: `✓ ${isVideo ? "Video" : "Audio"} uploaded!` })
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Upload failed"
-          setBanner({ type: "error", text: msg })
-        } finally {
-          setUploading(false)
-        }
+      const formData = new FormData()
+      formData.append("file", file)
+
+      const res = await fetch("/api/medications/notice-upload", {
+        method: "POST",
+        body: formData
+      })
+
+      const rawText = await res.text()
+      let data: { url?: string; message?: string } = {}
+      try {
+        data = JSON.parse(rawText) as { url?: string; message?: string }
+      } catch {
+        // Response may be plain text or HTML (e.g. 413 Request Entity Too Large)
       }
-      reader.readAsDataURL(file)
+
+      if (!res.ok || !data.url) {
+        if (res.status === 413 || rawText.toLowerCase().includes("too large") || rawText.toLowerCase().includes("request entity")) {
+          throw new Error("File is too large for upload. Please use a file under 25 MB or paste a direct video/audio link.")
+        }
+        throw new Error(data.message || rawText || `Upload failed with status HTTP ${res.status}`)
+      }
+
+      setMediaUrl(data.url)
+      setNoticeType(isVideo ? "VIDEO" : "VOICE")
+      setBanner({ type: "success", text: `✓ ${isVideo ? "Video" : "Audio"} uploaded!` })
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "File read failed"
+      const msg = err instanceof Error ? err.message : "Upload failed"
       setBanner({ type: "error", text: msg })
+    } finally {
       setUploading(false)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ""
+      }
     }
   }
 
